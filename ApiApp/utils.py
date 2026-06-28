@@ -157,7 +157,7 @@ class AttestationHandler:
             config = AppleConfig(
                 self._key_id,
                 APP_ATTEST_APP_ID,
-                not DEBUG
+                production=True
             )
 
             logger.debug("AppleConfig created")
@@ -211,7 +211,7 @@ class AttestationHandler:
             config = AppleConfig(
                 self._key_id,
                 APP_ATTEST_APP_ID,
-                not DEBUG
+                production=True
             )
 
             assertion = Assertion(

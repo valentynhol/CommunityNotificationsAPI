@@ -53,7 +53,7 @@ PLAY_INTEGRITY_CONFIG = GooglePlayIntegrityApiConfig(
     decryption_key=GOOGLE_PLAY_INTEGRITY_DECRYPTION_KEY,
     verification_key=GOOGLE_PLAY_INTEGRITY_VERIFICATION_KEY,
     apk_package_name=APK_NAME,
-    production=not DEBUG,
+    production=True,
     allow_non_play_distribution=True,
     verify_code_signature_hex=[
         GOOGLE_PLAY_INTEGRITY_APP_SIGNING_KEY
