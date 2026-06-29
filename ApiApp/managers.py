@@ -41,6 +41,13 @@ class NonceManager(models.Manager):
         if cache.get(NONCE_CLEANUP_LOCK_KEY):
             return 0
 
-        cache.set(NONCE_CLEANUP_LOCK_KEY, True, timeout=ATTESTATION_NONCE_CLEANUP_TIMEOUT_SECONDS)
-        cutoff = timezone.now() - timedelta(seconds=ATTESTATION_NONCE_EXPIRY_SECONDS)
-        return self.filter(created_at__lt=cutoff).delete()[0]
+        # Use cache.add() for atomic lock acquisition (returns False if key exists)
+        acquired = cache.add(NONCE_CLEANUP_LOCK_KEY, True, timeout=ATTESTATION_NONCE_CLEANUP_TIMEOUT_SECONDS)
+        if not acquired:
+            return 0
+
+        try:
+            cutoff = timezone.now() - timedelta(seconds=ATTESTATION_NONCE_EXPIRY_SECONDS)
+            return self.filter(created_at__lt=cutoff).delete()[0]
+        finally:
+            cache.delete(NONCE_CLEANUP_LOCK_KEY)
