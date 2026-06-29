@@ -1,4 +1,5 @@
 import logging
+import threading
 
 from firebase_admin import messaging
 from rest_framework import permissions, views, status
@@ -12,6 +13,15 @@ from ApiApp.permissions import IsRegisteredDevice
 from ApiApp.models import AttestedFCMDevice, Nonce
 
 logger = logging.getLogger(__name__)
+
+
+def _subscribe_device_to_topics(registration_id: str, topics: list[str]):
+    """Subscribe a device to FCM topics in a background thread."""
+    for topic in topics:
+        try:
+            messaging.subscribe_to_topic([registration_id], topic)
+        except Exception as e:
+            logger.error(f"Failed to subscribe device to topic '{topic}': {e}")
 
 
 class NonceView(views.APIView):
@@ -60,13 +70,14 @@ class FCMTokenUpdateView(views.APIView):
         device.registration_id = fcm_token
         device.save(update_fields=['registration_id'])
 
-        # Subscribe to necessary FCM topics
+        # Offload topic subscriptions to a background thread so the API response
+        # is not delayed by synchronous FCM API calls.
         topics = ['global', device.type]
-        for topic in topics:
-            try:
-                messaging.subscribe_to_topic([device.registration_id], topic)
-            except Exception as e:
-                logger.debug(f'Failed to subscribe device {device.id} to topic {topic}: {e}')
+        threading.Thread(
+            target=_subscribe_device_to_topics,
+            args=(device.registration_id, topics),
+            daemon=True,
+        ).start()
 
         return Response({'message': 'Token updated successfully.'}, status=status.HTTP_200_OK)
 
