@@ -89,6 +89,12 @@ class UidUpdateView(views.APIView):
             # shouldn't happen
             return Response({'detail': 'Device not found.'}, status=status.HTTP_404_NOT_FOUND)
 
+        if device.uid is not None:
+            return Response(
+                {'detail': 'Device UID already set. Cannot change UID after initial binding.'},
+                status=status.HTTP_409_CONFLICT
+            )
+
         device.uid = uid
         device.save(update_fields=['uid'])
 
