@@ -1,7 +1,7 @@
 import logging
 
 from firebase_admin import messaging
-from rest_framework import permissions, views, status
+from rest_framework import permissions, throttling, views, status
 from rest_framework.response import Response
 from rest_framework_api_key.permissions import HasAPIKey
 
@@ -14,8 +14,19 @@ from ApiApp.models import AttestedFCMDevice, Nonce
 logger = logging.getLogger(__name__)
 
 
+class NonceThrottle(throttling.AnonRateThrottle):
+    """Rate limit nonce requests to prevent abuse."""
+    rate = "30/minute"
+
+
+class RegistrationThrottle(throttling.AnonRateThrottle):
+    """Rate limit device registration to prevent spam."""
+    rate = "10/hour"
+
+
 class NonceView(views.APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [NonceThrottle]
 
     def post(self, _):
         deleted = Nonce.objects.cleanup()
@@ -27,6 +38,7 @@ class NonceView(views.APIView):
 
 class DeviceRegisterView(views.APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [RegistrationThrottle]
 
     serializer_class = DeviceRegisterSerializer
 
