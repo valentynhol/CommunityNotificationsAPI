@@ -18,6 +18,7 @@ class AttestedFCMDevice(AbstractFCMDevice):
 
     registration_id = models.TextField(verbose_name=_("Registration token"), unique=False, null=True) # reset unique
     public_key_der = models.BinaryField(verbose_name=_("Public key (iOS)"), null=True, blank=True)
+    key_id = models.TextField(verbose_name=_("App Attest key ID (iOS)"), null=True, blank=True)
 
     class Meta:
         indexes = []

@@ -49,19 +49,20 @@ class AttestationHandler:
             logger.debug("Android but attestation_token is None")
             raise ValueError("attestation_token is required when platform is Android")
 
-        if (platform == "ios" and
-                (attestation_token is None or key_id is None) and
-                (assertion_token is None or public_key is None)):
-            logger.debug(
-                f"iOS init invalid state: "
-                f"attestation_token={bool(attestation_token)}, "
-                f"key_id={bool(key_id)}, "
-                f"assertion_token={bool(assertion_token)}, "
-                f"public_key={bool(public_key)}"
-            )
-            raise ValueError(
-                "attestation_token+key_id or assertion_token+public_key are required when platform is iOS"
-            )
+        if platform == "ios":
+            has_attestation = attestation_token is not None
+            has_assertion = assertion_token is not None and public_key is not None
+            if not has_attestation and not has_assertion:
+                logger.debug(
+                    f"iOS init invalid state: "
+                    f"attestation_token={bool(attestation_token)}, "
+                    f"key_id={bool(key_id)}, "
+                    f"assertion_token={bool(assertion_token)}, "
+                    f"public_key={bool(public_key)}"
+                )
+                raise ValueError(
+                    "attestation_token or (assertion_token+public_key) are required when platform is iOS"
+                )
 
         try:
             self._nonce = urlsafe_b64decode_padded(nonce)
@@ -74,12 +75,17 @@ class AttestationHandler:
         self._attestation_token = attestation_token
         self._assertion_token = assertion_token
 
-        try:
-            self._key_id = urlsafe_b64decode_padded(key_id)
-        except Exception:
-            logger.exception("key_id base64 decode failed")
-            raise
+        self._key_id_raw = key_id
+        if key_id is not None:
+            try:
+                self._key_id = urlsafe_b64decode_padded(key_id)
+            except Exception:
+                logger.exception("key_id base64 decode failed")
+                raise
+        else:
+            self._key_id = None
 
+        self._extracted_key_id = None
         self._public_key = public_key
 
     def multiplatform_verify(self) -> bool:
@@ -157,7 +163,7 @@ class AttestationHandler:
             config = AppleConfig(
                 self._key_id,
                 APP_ATTEST_APP_ID,
-                not DEBUG
+                production=True
             )
 
             logger.debug("AppleConfig created")
@@ -177,7 +183,13 @@ class AttestationHandler:
                 return False
 
             self._public_key = x509.load_der_x509_certificate(certs[-1].dump()).public_key()
-            logger.debug("iOS attestation verification SUCCESS, public key extracted")
+
+            # Extract key_id from attestation data for subsequent assertion verification
+            self._extracted_key_id = attestation.data.get("keyId") or attestation.data.get("key_id")
+            if self._extracted_key_id:
+                logger.debug(f"iOS attestation verification SUCCESS, public key and key_id extracted")
+            else:
+                logger.warning("key_id not found in attestation data")
 
             return True
 
@@ -211,7 +223,7 @@ class AttestationHandler:
             config = AppleConfig(
                 self._key_id,
                 APP_ATTEST_APP_ID,
-                not DEBUG
+                production=True
             )
 
             assertion = Assertion(
@@ -237,6 +249,10 @@ class AttestationHandler:
 
     def get_public_key(self) -> EllipticCurvePublicKey | None:
         return self._public_key
+
+    def get_key_id(self) -> str | None:
+        """Return the key ID extracted from attestation or provided by caller."""
+        return self._extracted_key_id or self._key_id_raw
 
 
 def generate_device_jwt(device_id: str, platform: Literal["android", "ios"]) -> tuple[str, str]:

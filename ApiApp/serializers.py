@@ -60,16 +60,25 @@ class DeviceRegisterSerializer(serializers.Serializer):
             raise serializers.ValidationError("Nonce does not exist.")
 
         public_key = None
+        stored_key_id = None
         try:
             device = AttestedFCMDevice.objects.get(device_id=device_id, type=platform)
             public_key = device.get_public_key()
+            stored_key_id = device.key_id
             logger.debug("Existing device found, public key loaded")
         except AttestedFCMDevice.DoesNotExist:
             logger.debug("No existing device found")
 
         try:
             logger.debug("Initializing AttestationHandler")
-            handler = AttestationHandler(nonce, platform, attestation, assertion, device_id, public_key)
+            handler = AttestationHandler(
+                nonce=nonce,
+                platform=platform,
+                attestation_token=attestation,
+                assertion_token=assertion,
+                key_id=stored_key_id,
+                public_key=public_key
+            )
         except Exception as e:
             logger.exception("AttestationHandler init failed")
             raise serializers.ValidationError(f"Handler init failed: {str(e)}")
@@ -93,6 +102,14 @@ class DeviceRegisterSerializer(serializers.Serializer):
                 type=platform
             )
             device.set_public_key(handler.get_public_key())
+
+        # Store key_id extracted from attestation for subsequent assertion verification
+        extracted_key_id = handler.get_key_id()
+        if extracted_key_id and device and platform == 'ios':
+            if not device.key_id:
+                device.key_id = extracted_key_id
+                device.save(update_fields=['key_id'])
+                logger.debug(f"Stored key_id for device {device.id}")
 
         logger.debug("Validation successful")
         return attrs
