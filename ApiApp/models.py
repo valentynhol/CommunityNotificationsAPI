@@ -20,7 +20,11 @@ class AttestedFCMDevice(AbstractFCMDevice):
     public_key_der = models.BinaryField(verbose_name=_("Public key (iOS)"), null=True, blank=True)
 
     class Meta:
-        indexes = []
+        indexes = [
+            models.Index(fields=["uid"], name="idx_fcm_device_uid"),
+            models.Index(fields=["device_id"], name="idx_fcm_device_id"),
+            models.Index(fields=["uid", "registration_id"], name="idx_fcm_device_uid_regid"),
+        ]
         verbose_name = "Attested FCM device"
         verbose_name_plural = "Attested FCM devices"
 
